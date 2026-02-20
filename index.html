@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>micro:bit 無線傳播遊戲模擬器</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root {
+  --bg: #060d1f;
+  --surface: #0c1a33;
+  --card: #112240;
+  --accent: #00e8c6;
+  --accent2: #7b61ff;
+  --pink: #ff3d8e;
+  --orange: #ff9f43;
+  --blue: #38b6ff;
+  --green: #2ecc71;
+  --red: #ff4757;
+  --text: #e4ecf7;
+  --muted: #5a7194;
+  --border: #1e3a5f;
+  --glow-accent: rgba(0,232,198,0.25);
+  --glow-pink: rgba(255,61,142,0.3);
+  --glow-blue: rgba(56,182,255,0.3);
+}
+body {
+  min-height:100vh;
+  background:var(--bg);
+  font-family:'Noto Sans TC',sans-serif;
+  color:var(--text);
+  overflow-x:hidden;
+}
+body::before {
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(0,232,198,0.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,232,198,0.03) 1px,transparent 1px);
+  background-size:40px 40px;
+}
+.app{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:16px;}
+.hdr{text-align:center;padding:20px 0 16px;}
+.hdr h1{
+  font-family:'Orbitron','Noto Sans TC',sans-serif;
+  font-size:clamp(18px,4vw,26px);font-weight:900;letter-spacing:3px;
+  background:linear-gradient(135deg,var(--accent),var(--blue),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.hdr p{color:var(--muted);font-size:12px;margin-top:6px;letter-spacing:1px;}
+.mode-bar{display:flex;gap:8px;justify-content:center;margin-bottom:18px;flex-wrap:wrap;}
+.mode-btn{
+  padding:10px 16px;border-radius:12px;
+  border:2px solid var(--border);background:var(--card);
+  color:var(--muted);font-size:13px;font-weight:700;
+  cursor:pointer;transition:all 0.3s;
+  font-family:'Noto Sans TC',sans-serif;
+}
+.mode-btn:hover{border-color:var(--accent);color:var(--text);}
+.mode-btn.active{
+  border-color:var(--accent);color:var(--accent);
+  background:rgba(0,232,198,0.08);
+  box-shadow:0 0 20px var(--glow-accent),inset 0 0 20px rgba(0,232,198,0.05);
+}
+.mode-btn:disabled{opacity:0.5;cursor:not-allowed;}
+.main-grid{display:grid;grid-template-columns:1fr 320px;gap:16px;}
+@media(max-width:860px){.main-grid{grid-template-columns:1fr;}}
+.arena{
+  background:var(--surface);border-radius:20px;border:1px solid var(--border);
+  padding:20px;position:relative;min-height:480px;overflow:hidden;
+}
+.arena::before{
+  content:'';position:absolute;inset:0;border-radius:20px;
+  background:radial-gradient(circle at 50% 50%,rgba(0,232,198,0.04) 0%,transparent 60%);
+  pointer-events:none;
+}
+.arena-title{
+  font-size:13px;font-weight:900;color:var(--accent);margin-bottom:12px;
+  display:flex;align-items:center;gap:8px;letter-spacing:1px;
+}
+.arena-title .dot{
+  width:8px;height:8px;border-radius:50%;background:var(--accent);
+  animation:pulse-dot 2s ease infinite;
+}
+@keyframes pulse-dot{
+  0%,100%{opacity:1;box-shadow:0 0 4px var(--accent);}
+  50%{opacity:0.4;box-shadow:0 0 12px var(--accent);}
+}
+.devices-area{position:relative;width:100%;height:380px;}
+.center-receiver{
+  position:absolute;width:80px;height:80px;border-radius:50%;
+  background:rgba(56,182,255,0.08);border:2px dashed var(--blue);
+  align-items:center;justify-content:center;flex-direction:column;
+  font-size:10px;color:var(--blue);font-weight:700;gap:2px;
+  left:50%;top:50%;transform:translate(-50%,-50%);
+  display:none;z-index:1;
+}
+.center-receiver.show{display:flex;}
+.center-receiver .cr-icon{font-size:24px;}
+.device{position:absolute;width:140px;transition:transform 0.3s;z-index:2;}
+.device:hover{transform:scale(1.05);z-index:10;}
+.device-frame{
+  background:linear-gradient(160deg,#1a3a5c,#0d1f35);
+  border-radius:16px;padding:10px 12px;
+  border:2px solid var(--border);
+  box-shadow:0 4px 20px rgba(0,0,0,0.4);
+  transition:border-color 0.4s, box-shadow 0.4s;
+}
+.device.infected .device-frame{border-color:var(--pink);box-shadow:0 4px 20px var(--glow-pink),0 0 40px var(--glow-pink);}
+.device.sender .device-frame{border-color:var(--accent);box-shadow:0 4px 20px var(--glow-accent),0 0 40px var(--glow-accent);}
+.device.voted .device-frame{border-color:var(--blue);box-shadow:0 4px 20px var(--glow-blue);}
+.device.received .device-frame{border-color:var(--green);box-shadow:0 4px 20px rgba(46,204,113,0.3);}
+.device.ready .device-frame{
+  animation:ready-pulse 2.5s ease-in-out infinite;
+}
+.device.ready.ready-spread .device-frame{
+  --rc:var(--green);
+  animation-name:ready-pulse-spread;
+}
+.device.ready.ready-buzzer .device-frame{
+  --rc:var(--orange);
+  animation-name:ready-pulse-buzzer;
+}
+.device.ready.ready-vote .device-frame{
+  --rc:var(--blue);
+  animation-name:ready-pulse-vote;
+}
+.device.ready.ready-relay .device-frame{
+  --rc:var(--accent);
+  animation-name:ready-pulse-relay;
+}
+@keyframes ready-pulse-spread{
+  0%,100%{box-shadow:0 4px 20px rgba(0,0,0,0.4);border-color:var(--border);}
+  50%{box-shadow:0 4px 24px rgba(46,204,113,0.3),0 0 20px rgba(46,204,113,0.1);border-color:rgba(46,204,113,0.5);}
+}
+@keyframes ready-pulse-buzzer{
+  0%,100%{box-shadow:0 4px 20px rgba(0,0,0,0.4);border-color:var(--border);}
+  50%{box-shadow:0 4px 24px rgba(255,159,67,0.3),0 0 20px rgba(255,159,67,0.1);border-color:rgba(255,159,67,0.5);}
+}
+@keyframes ready-pulse-vote{
+  0%,100%{box-shadow:0 4px 20px rgba(0,0,0,0.4);border-color:var(--border);}
+  50%{box-shadow:0 4px 24px rgba(56,182,255,0.3),0 0 20px rgba(56,182,255,0.1);border-color:rgba(56,182,255,0.5);}
+}
+@keyframes ready-pulse-relay{
+  0%,100%{box-shadow:0 4px 20px rgba(0,0,0,0.4);border-color:var(--border);}
+  50%{box-shadow:0 4px 24px var(--glow-accent),0 0 20px rgba(0,232,198,0.1);border-color:rgba(0,232,198,0.5);}
+}
+.device.ready .led-grid{animation:led-breathe 2.5s ease-in-out infinite;}
+@keyframes led-breathe{
+  0%,100%{opacity:0.6;}
+  50%{opacity:1;}
+}
+/* Stagger animation delay per device */
+.device.ready:nth-child(1){animation-delay:0s;}
+.device.ready:nth-child(1) .device-frame,.device.ready:nth-child(1) .led-grid{animation-delay:0s;}
+.device.ready:nth-child(2) .device-frame,.device.ready:nth-child(2) .led-grid{animation-delay:0.3s;}
+.device.ready:nth-child(3) .device-frame,.device.ready:nth-child(3) .led-grid{animation-delay:0.6s;}
+.device.ready:nth-child(4) .device-frame,.device.ready:nth-child(4) .led-grid{animation-delay:0.9s;}
+.device.ready:nth-child(5) .device-frame,.device.ready:nth-child(5) .led-grid{animation-delay:1.2s;}
+.device.ready:nth-child(6) .device-frame,.device.ready:nth-child(6) .led-grid{animation-delay:1.5s;}
+/* Ready status badge under device */
+.ready-badge{
+  text-align:center;margin-top:3px;font-size:9px;font-weight:700;
+  letter-spacing:0.5px;padding:2px 8px;border-radius:8px;
+  display:inline-block;
+}
+.ready-badge.rb-spread{color:var(--green);background:rgba(46,204,113,0.12);border:1px solid rgba(46,204,113,0.2);}
+.ready-badge.rb-buzzer{color:var(--orange);background:rgba(255,159,67,0.12);border:1px solid rgba(255,159,67,0.2);}
+.ready-badge.rb-vote{color:var(--blue);background:rgba(56,182,255,0.12);border:1px solid rgba(56,182,255,0.2);}
+.ready-badge.rb-relay{color:var(--accent);background:rgba(0,232,198,0.12);border:1px solid rgba(0,232,198,0.2);}
+.device-name{text-align:center;font-size:10px;font-weight:700;color:var(--muted);letter-spacing:2px;margin-bottom:6px;}
+.led-grid{
+  display:grid;grid-template-columns:repeat(5,18px);gap:2px;
+  padding:8px;background:#06080f;border-radius:8px;
+  border:1px solid #1a1a2e;margin:0 auto;width:fit-content;
+}
+.led{width:18px;height:18px;border-radius:50%;background:#0d0d1a;transition:all 0.15s;}
+.led.on{background:var(--red);box-shadow:0 0 6px var(--red),0 0 12px rgba(255,23,68,0.3);}
+.led.green{background:var(--green);box-shadow:0 0 6px var(--green);}
+.led.blue{background:var(--blue);box-shadow:0 0 6px var(--blue);}
+.led.pink{background:var(--pink);box-shadow:0 0 6px var(--pink);}
+.led.orange{background:var(--orange);box-shadow:0 0 6px var(--orange);}
+.dev-btns{display:flex;justify-content:space-between;margin-top:6px;}
+.dev-hw-btn{
+  width:26px;height:26px;border-radius:50%;background:#222;
+  border:2px solid #444;font-size:8px;color:#777;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all 0.15s;user-select:none;
+  font-weight:700;font-family:'JetBrains Mono',monospace;
+}
+.dev-hw-btn:hover{border-color:var(--accent);color:var(--accent);background:#1a3a2a;}
+.dev-hw-btn:active{transform:scale(0.85);background:var(--accent);color:#000;border-color:var(--accent);}
+.dev-hw-btn.disabled{opacity:0.3;cursor:not-allowed;pointer-events:none;}
+.device-label{text-align:center;margin-top:6px;font-size:11px;font-weight:700;color:var(--text);opacity:0.8;}
+.device-role{text-align:center;font-size:9px;color:var(--orange);font-weight:700;}
+.device-channel{text-align:center;font-size:9px;color:var(--muted);font-family:'JetBrains Mono',monospace;}
+.signal-wave{
+  position:absolute;border-radius:50%;pointer-events:none;
+  border:2px solid var(--accent);
+  animation:wave-expand 1s ease-out forwards;opacity:0;z-index:20;
+}
+@keyframes wave-expand{0%{transform:scale(0.2);opacity:0.9;}100%{transform:scale(3.5);opacity:0;}}
+.signal-line{
+  position:absolute;pointer-events:none;z-index:15;
+  height:3px;transform-origin:left center;
+  animation:line-travel 0.7s ease-out forwards;opacity:0;border-radius:2px;
+}
+@keyframes line-travel{0%{opacity:0.9;clip-path:inset(0 100% 0 0);}50%{opacity:0.7;clip-path:inset(0 30% 0 0);}100%{opacity:0;clip-path:inset(0 0 0 0);}}
+.sidebar{display:flex;flex-direction:column;gap:12px;}
+.panel{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--border);}
+.panel-title{font-size:12px;font-weight:900;color:var(--accent);margin-bottom:10px;letter-spacing:1px;display:flex;align-items:center;gap:6px;}
+.panel-title .icon{font-size:16px;}
+.channel-grid{display:flex;gap:6px;flex-wrap:wrap;}
+.ch-btn{
+  width:36px;height:36px;border-radius:8px;
+  border:2px solid var(--border);background:var(--surface);
+  color:var(--muted);font-size:13px;font-weight:700;
+  font-family:'JetBrains Mono',monospace;transition:all 0.2s;cursor:pointer;
+}
+.ch-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(0,232,198,0.1);box-shadow:0 0 10px var(--glow-accent);}
+.ch-btn:disabled{opacity:0.4;cursor:not-allowed;}
+.ctrl-btn{
+  width:100%;padding:12px;border-radius:10px;border:none;
+  font-size:14px;font-weight:900;cursor:pointer;
+  transition:all 0.2s;letter-spacing:1px;font-family:'Noto Sans TC',sans-serif;
+}
+.ctrl-btn.primary{background:linear-gradient(135deg,var(--accent),#00b89c);color:#000;box-shadow:0 4px 16px var(--glow-accent);}
+.ctrl-btn.primary:hover{transform:translateY(-2px);box-shadow:0 6px 24px var(--glow-accent);}
+.ctrl-btn.danger{background:linear-gradient(135deg,var(--red),#c0392b);color:#fff;box-shadow:0 4px 16px rgba(255,71,87,0.3);}
+.ctrl-btn:disabled{opacity:0.4;cursor:not-allowed;transform:none!important;}
+.log-area{max-height:180px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.7;}
+.log-area::-webkit-scrollbar{width:4px;}
+.log-area::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.log-entry{padding:2px 0;border-bottom:1px solid rgba(30,58,95,0.3);}
+.log-entry.signal{color:var(--accent);}
+.log-entry.infect{color:var(--pink);}
+.log-entry.vote{color:var(--blue);}
+.log-entry.system{color:var(--orange);}
+.log-entry.answer{color:var(--green);}
+.stats-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px;}
+.stat-item{background:var(--surface);border-radius:10px;padding:8px 10px;text-align:center;border:1px solid var(--border);}
+.stat-val{font-family:'Orbitron',monospace;font-size:20px;font-weight:900;color:var(--accent);}
+.stat-label{font-size:9px;color:var(--muted);margin-top:2px;}
+.vote-bar-container{margin-top:8px;}
+.vote-option{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+.vote-option .vlabel{width:24px;font-size:14px;text-align:center;}
+.vote-bar-bg{flex:1;height:22px;background:var(--surface);border-radius:10px;overflow:hidden;border:1px solid var(--border);}
+.vote-bar-fill{height:100%;border-radius:10px;transition:width 0.5s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:10px;font-weight:700;color:#fff;min-width:0;}
+.vote-count{font-size:12px;font-weight:700;width:28px;text-align:right;color:var(--text);}
+.quiz-box{background:var(--surface);border-radius:10px;padding:12px;border:1px solid var(--border);margin-bottom:10px;}
+.quiz-q{font-size:14px;font-weight:900;color:var(--orange);margin-bottom:6px;}
+.quiz-opt{padding:3px 0;font-size:12px;color:var(--muted);}
+.quiz-opt .key{
+  display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;
+  border-radius:6px;background:var(--card);border:1px solid var(--border);
+  font-size:10px;font-weight:700;color:var(--accent);margin-right:6px;
+  font-family:'JetBrains Mono',monospace;
+}
+.concept-card{
+  background:linear-gradient(135deg,rgba(0,232,198,0.06),rgba(123,97,255,0.06));
+  border-radius:14px;padding:14px;border:1px solid var(--border);margin-top:12px;
+}
+.concept-card h3{font-size:12px;font-weight:900;color:var(--accent);margin-bottom:6px;}
+.concept-card p{font-size:11px;color:var(--muted);line-height:1.7;}
+.speed-row{display:flex;align-items:center;gap:8px;margin-top:10px;}
+.speed-row label{font-size:11px;color:var(--muted);white-space:nowrap;}
+.speed-slider{flex:1;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--border);outline:none;}
+.speed-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid var(--bg);}
+.speed-val{font-size:11px;color:var(--accent);font-weight:700;width:24px;text-align:center;}
+.particle{position:fixed;width:2px;height:2px;background:var(--accent);border-radius:50%;pointer-events:none;opacity:0;animation:float-particle 8s ease-in-out infinite;}
+@keyframes float-particle{0%,100%{transform:translateY(100vh);opacity:0;}10%{opacity:0.5;}90%{opacity:0.1;}}
+.toast{
+  position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--card);border:2px solid var(--accent);border-radius:12px;
+  padding:12px 24px;font-size:13px;font-weight:700;color:var(--accent);
+  box-shadow:0 8px 32px rgba(0,0,0,0.5),0 0 20px var(--glow-accent);
+  transition:transform 0.4s ease;z-index:100;pointer-events:none;
+}
+.toast.show{transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div id="particles"></div>
+<div class="toast" id="toast"></div>
+<div class="app">
+  <div class="hdr">
+    <h1>📡 MICRO:BIT 無線傳播遊戲</h1>
+    <p>體驗無線通訊 · 頻道設定 · 多機互動 · 資料傳輸</p>
+  </div>
+  <div class="mode-bar" id="modeBar"></div>
+  <div class="main-grid">
+    <div class="arena">
+      <div class="arena-title"><div class="dot"></div><span id="arenaTitle">通訊場域</span></div>
+      <div class="devices-area" id="devicesArea">
+        <div class="center-receiver" id="centerReceiver"><div class="cr-icon">📊</div><div>統計中心</div></div>
+      </div>
+    </div>
+    <div class="sidebar">
+      <div class="stats-bar" id="statsBar"></div>
+      <div class="panel" id="quizPanel" style="display:none">
+        <div class="panel-title"><span class="icon">📝</span>題目</div>
+        <div id="quizContent"></div>
+      </div>
+      <div class="panel" id="votePanel" style="display:none">
+        <div class="panel-title"><span class="icon">📊</span>投票結果</div>
+        <div id="voteContent"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📻</span>無線頻道設定</div>
+        <div class="channel-grid" id="channelGrid"></div>
+        <div class="speed-row">
+          <label>⚡ 速度</label>
+          <input type="range" class="speed-slider" id="speedSlider" min="1" max="5" value="3">
+          <span class="speed-val" id="speedVal">3</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🎮</span>遊戲控制</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="ctrl-btn primary" id="startBtn" onclick="startGame()">▶ 開始遊戲</button>
+          <button class="ctrl-btn danger" id="resetBtn" onclick="resetGame()">↺ 重置</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📋</span>通訊紀錄</div>
+        <div class="log-area" id="logArea"><div class="log-entry system">⏳ 等待開始遊戲...</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="concept-card">
+    <h3 id="conceptTitle">🧠 學習重點</h3>
+    <p id="conceptBody"></p>
+  </div>
+</div>
+<script>
+// ===== DATA =====
+const LED={
+  heart:[[0,1,0,1,0],[1,1,1,1,1],[1,1,1,1,1],[0,1,1,1,0],[0,0,1,0,0]],
+  smile:[[0,0,0,0,0],[0,1,0,1,0],[0,0,0,0,0],[1,0,0,0,1],[0,1,1,1,0]],
+  sad:[[0,0,0,0,0],[0,1,0,1,0],[0,0,0,0,0],[0,1,1,1,0],[1,0,0,0,1]],
+  skull:[[0,1,1,1,0],[1,0,1,0,1],[1,1,1,1,1],[0,1,1,1,0],[0,1,0,1,0]],
+  check:[[0,0,0,0,0],[0,0,0,0,1],[0,0,0,1,0],[1,0,1,0,0],[0,1,0,0,0]],
+  cross:[[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,1,0,1,0],[1,0,0,0,1]],
+  star:[[0,0,1,0,0],[0,1,1,1,0],[1,1,1,1,1],[0,1,1,1,0],[0,1,0,1,0]],
+  wave:[[0,0,0,0,0],[0,1,0,0,0],[1,0,1,0,1],[0,0,0,1,0],[0,0,0,0,0]],
+  A:[[0,1,1,0,0],[1,0,0,1,0],[1,1,1,1,0],[1,0,0,1,0],[1,0,0,1,0]],
+  B:[[1,1,1,0,0],[1,0,0,1,0],[1,1,1,0,0],[1,0,0,1,0],[1,1,1,0,0]],
+  empty:[[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0]],
+  antenna:[[0,0,1,0,0],[0,1,0,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,1,1,1,0]],
+  mail:[[1,1,1,1,1],[1,0,0,0,1],[1,0,1,0,1],[1,0,0,0,1],[1,1,1,1,1]],
+  thumbUp:[[0,0,0,1,0],[0,0,1,1,0],[1,1,1,1,0],[1,1,1,1,0],[0,1,1,0,0]],
+  thumbDn:[[0,1,1,0,0],[1,1,1,1,0],[1,1,1,1,0],[0,0,1,1,0],[0,0,0,1,0]],
+  // Ready icons per mode — redesigned for visual clarity
+  ready_spread:[ // biohazard / target circle
+    [0,1,1,1,0],
+    [1,0,0,0,1],
+    [1,0,1,0,1],
+    [1,0,0,0,1],
+    [0,1,1,1,0]],
+  ready_buzzer:[ // bell / buzzer
+    [0,0,1,0,0],
+    [0,1,1,1,0],
+    [0,1,1,1,0],
+    [1,1,1,1,1],
+    [0,0,1,0,0]],
+  ready_vote:[ // raised hand / vote
+    [0,1,1,1,0],
+    [0,1,0,1,0],
+    [0,1,0,1,0],
+    [0,1,1,1,0],
+    [0,0,1,0,0]],
+  ready_relay:[ // chain arrow →
+    [0,0,1,0,0],
+    [0,0,0,1,0],
+    [1,1,1,1,1],
+    [0,0,0,1,0],
+    [0,0,1,0,0]],
+  // Countdown digits
+  d3:[[0,1,1,1,0],[0,0,0,1,0],[0,0,1,1,0],[0,0,0,1,0],[0,1,1,1,0]],
+  d2:[[0,1,1,1,0],[0,0,0,1,0],[0,1,1,1,0],[0,1,0,0,0],[0,1,1,1,0]],
+  d1:[[0,0,1,0,0],[0,1,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,1,1,1,0]],
+  go:[ // GO! pattern
+    [0,1,1,1,0],
+    [1,0,0,0,0],
+    [1,0,1,1,0],
+    [1,0,0,1,0],
+    [0,1,1,1,0]],
+};
+function cp(icon){return icon.map(r=>[...r]);}
+
+// Ready icon & color per mode
+const READY_MAP = {
+  spread: { icon:'ready_spread', color:'green',  label:'🛡️ 防護中' },
+  buzzer: { icon:'ready_buzzer', color:'orange', label:'✋ 準備搶答' },
+  vote:   { icon:'ready_vote',   color:'blue',   label:'🗳️ 準備投票' },
+  relay:  { icon:'ready_relay',  color:'on',     label:'➡️ 準備傳遞' },
+};
+
+// Fixed: emoji separated from label text
+const MODES=[
+  {id:'spread',emoji:'\u{1F9A0}',label:'病毒傳播',arenaTitle:'病毒傳播場域'},
+  {id:'buzzer',emoji:'\u{1F4E2}',label:'無線搶答',arenaTitle:'搶答競技場'},
+  {id:'vote',emoji:'\u{1F5F3}\uFE0F',label:'即時投票',arenaTitle:'投票站'},
+  {id:'relay',emoji:'\u{2709}\uFE0F',label:'訊息接力',arenaTitle:'訊息傳遞鏈'},
+];
+
+// Fixed: only A/B options to match micro:bit buttons
+const QUIZ_LIST=[
+  {q:'3 + 5 = ?',optA:'7',optB:'8',ans:'B'},
+  {q:'台灣最高的山是？',optA:'阿里山',optB:'玉山',ans:'B'},
+  {q:'哪個是程式的迴圈？',optA:'if-else',optB:'forever',ans:'B'},
+  {q:'micro:bit 有幾顆 LED？',optA:'25',optB:'30',ans:'A'},
+  {q:'1 公尺 = ? 公分',optA:'100',optB:'1000',ans:'A'},
+  {q:'地球繞太陽一圈要多久？',optA:'365天',optB:'30天',ans:'A'},
+  {q:'水的化學式是？',optA:'CO2',optB:'H2O',ans:'B'},
+];
+
+const CONCEPT_MAP={
+  spread:{title:'🧠 學習重點：無線廣播與頻道',body:'micro:bit 使用 radio（無線電）功能通訊。相同頻道的裝置才能互相收到訊息，就像對講機要調到同一頻率！病毒傳播模擬展示了廣播（broadcast）概念：一台發送，所有同頻道裝置都會收到。'},
+  buzzer:{title:'🧠 學習重點：事件驅動與即時回應',body:'搶答器展示了「事件驅動」程式設計：當按下按鈕（事件發生），立即透過無線電發送回應。老師端收到後判斷誰最快。這是 IoT（物聯網）中「感測器 → 傳輸 → 處理」的基本模式。'},
+  vote:{title:'🧠 學習重點：資料收集與統計',body:'投票器展示如何用無線通訊收集多台裝置的資料，並在中央端即時統計。這是「分散式系統」的入門概念：每台裝置獨立操作，但資料匯集到一起分析。'},
+  relay:{title:'🧠 學習重點：訊息傳遞與資料完整性',body:'訊息接力展示了「點對點傳輸」的概念：訊息從 A → B → C 依序傳遞，而不是廣播給所有人。這讓學生理解網路中的路由（routing）概念，以及訊息傳遞的順序性。'},
+};
+
+const NAMES=['Alice','Bob','Carol','Dave','Eve','Frank'];
+const DCOL=['on','green','blue','pink','orange','on'];
+
+// ===== STATE =====
+let mode='spread',channel=1,speed=3,gameActive=false,stopFlag=false;
+let gameGen=0; // generation counter to detect stale game loops
+let devices=[],logs=[],quizIdx=0,votes={A:0,B:0},buzzResults=[],relayStep=0;
+
+// ===== UTILS =====
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function sleep(ms){
+  const t=Math.max(50,ms*(1+(5-speed)*0.35));
+  const g=gameGen;
+  return new Promise(r=>{const s=Date.now();(function ck(){if(gameGen!==g||stopFlag||Date.now()-s>=t)return r();requestAnimationFrame(ck);})();});
+}
+function stale(g){return g!==gameGen;}
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+
+// ===== PARTICLES =====
+!function(){const c=document.getElementById('particles');for(let i=0;i<15;i++){const p=document.createElement('div');p.className='particle';p.style.left=Math.random()*100+'vw';p.style.animationDelay=Math.random()*8+'s';p.style.animationDuration=(6+Math.random()*6)+'s';c.appendChild(p);}}();
+
+// ===== DEVICES =====
+function initDevices(){
+  devices=[];
+  const area=document.getElementById('devicesArea');
+  const w=Math.max(area.offsetWidth,400),h=Math.max(area.offsetHeight,350);
+  const count=mode==='relay'?5:6;
+  let pos;
+  if(mode==='relay'){
+    const pad=20,uw=w-140-pad*2;
+    pos=Array.from({length:count},(_,i)=>({x:pad+uw*i/(count-1),y:h/2-80+Math.sin(i*0.9)*35}));
+  } else {
+    const cx=w/2,cy=h/2,rx=Math.min(w*0.38,210),ry=Math.min(h*0.36,150);
+    pos=Array.from({length:count},(_,i)=>{const a=(i/count)*Math.PI*2-Math.PI/2;return{x:cx+Math.cos(a)*rx-70,y:cy+Math.sin(a)*ry-65};});
+  }
+  for(let i=0;i<count;i++){
+    const rm=READY_MAP[mode];
+    devices.push({id:i,name:NAMES[i],pos:pos[i],led:cp(LED[rm.icon]),ledColor:rm.color,infected:false,voted:false,answered:false,received:false,channel:channel});
+  }
+}
+
+function renderDevices(){
+  const area=document.getElementById('devicesArea');
+  area.querySelectorAll('.device,.signal-wave,.signal-line').forEach(e=>e.remove());
+  const rm=READY_MAP[mode];
+  for(const d of devices){
+    const div=document.createElement('div');
+    div.className=devCls(d);div.id='dev-'+d.id;
+    div.style.left=d.pos.x+'px';div.style.top=d.pos.y+'px';
+    const role=mode==='buzzer'&&d.id===0?'<div class="device-role">👨‍🏫 老師</div>':mode==='relay'?`<div class="device-role">#${d.id+1}</div>`:'';
+    const dis=(!gameActive||(mode==='buzzer'&&d.id===0))?' disabled':'';
+    const readyBadge=(!gameActive)?`<div style="text-align:center"><span class="ready-badge rb-${mode}">${rm.label}</span></div>`:'';
+    div.innerHTML=`<div class="device-frame"><div class="device-name">MICRO:BIT</div>${ledHtml(d)}<div class="dev-btns"><div class="dev-hw-btn${dis}" onclick="pressBtn(${d.id},'A')">A</div><div class="dev-hw-btn${dis}" onclick="pressBtn(${d.id},'B')">B</div></div></div><div class="device-label">${d.name}</div>${role}${readyBadge}<div class="device-channel">CH ${d.channel}</div>`;
+    area.appendChild(div);
+  }
+  document.getElementById('centerReceiver').className=mode==='vote'?'center-receiver show':'center-receiver';
+}
+
+function devCls(d){let c='device';if(d.infected)c+=' infected';if(d.voted)c+=' voted';if(d.received)c+=' received';if(mode==='buzzer'&&d.id===0)c+=' sender';if(!gameActive&&!d.infected&&!d.voted&&!d.received)c+=' ready ready-'+mode;return c;}
+function ledHtml(d){let h='<div class="led-grid">';for(let r=0;r<5;r++)for(let c=0;c<5;c++){h+='<div class="led'+(d.led[r][c]?' '+(d.ledColor||DCOL[d.id]):'')+'">';h+='</div>';}return h+'</div>';}
+
+function updDev(id){
+  const d=devices[id];if(!d)return;
+  const div=document.getElementById('dev-'+id);if(!div)return;
+  div.className=devCls(d);
+  const grid=div.querySelector('.led-grid');
+  if(grid){const leds=grid.children;for(let r=0;r<5;r++)for(let c=0;c<5;c++){const idx=r*5+c;leds[idx].className='led'+(d.led[r][c]?' '+(d.ledColor||DCOL[d.id]):'');}}
+  const btns=div.querySelectorAll('.dev-hw-btn');
+  const dis=!gameActive||(mode==='buzzer'&&d.id===0);
+  btns.forEach(b=>{if(dis)b.classList.add('disabled');else b.classList.remove('disabled');});
+}
+
+// ===== SIGNAL =====
+function animSig(fromId,toId,color){
+  const area=document.getElementById('devicesArea');
+  const f=devices[fromId],t=devices[toId];if(!f||!t)return;
+  const fx=f.pos.x+70,fy=f.pos.y+60,tx=t.pos.x+70,ty=t.pos.y+60;
+  const wave=document.createElement('div');wave.className='signal-wave';
+  wave.style.cssText=`left:${fx-25}px;top:${fy-25}px;width:50px;height:50px;border-color:${color||'var(--accent)'}`;
+  area.appendChild(wave);setTimeout(()=>wave.remove(),1200);
+  const dx=tx-fx,dy=ty-fy,len=Math.sqrt(dx*dx+dy*dy),ang=Math.atan2(dy,dx)*180/Math.PI;
+  const line=document.createElement('div');line.className='signal-line';
+  line.style.cssText=`left:${fx}px;top:${fy-1}px;width:${len}px;transform:rotate(${ang}deg);background:linear-gradient(90deg,${color||'var(--accent)'},transparent)`;
+  area.appendChild(line);setTimeout(()=>line.remove(),900);
+}
+
+function animSigCenter(fromId,color){
+  const area=document.getElementById('devicesArea');
+  const f=devices[fromId];if(!f)return;
+  const w=area.offsetWidth,h=area.offsetHeight;
+  const fx=f.pos.x+70,fy=f.pos.y+60,tx=w/2,ty=h/2;
+  const wave=document.createElement('div');wave.className='signal-wave';
+  wave.style.cssText=`left:${fx-25}px;top:${fy-25}px;width:50px;height:50px;border-color:${color}`;
+  area.appendChild(wave);setTimeout(()=>wave.remove(),1200);
+  const dx=tx-fx,dy=ty-fy,len=Math.sqrt(dx*dx+dy*dy),ang=Math.atan2(dy,dx)*180/Math.PI;
+  const line=document.createElement('div');line.className='signal-line';
+  line.style.cssText=`left:${fx}px;top:${fy-1}px;width:${len}px;transform:rotate(${ang}deg);background:linear-gradient(90deg,${color},transparent)`;
+  area.appendChild(line);setTimeout(()=>line.remove(),900);
+}
+
+// ===== LOG =====
+function addLog(msg,cls=''){logs.push({msg,cls});if(logs.length>60)logs.shift();const a=document.getElementById('logArea');a.innerHTML=logs.map(l=>`<div class="log-entry ${l.cls}">${esc(l.msg)}</div>`).join('');a.scrollTop=a.scrollHeight;}
+
+// ===== RENDER =====
+function renderModeBar(){document.getElementById('modeBar').innerHTML=MODES.map(m=>`<button class="mode-btn${m.id===mode?' active':''}" onclick="selectMode('${m.id}')" ${gameActive?'disabled':''}>${m.emoji} ${m.label}</button>`).join('');}
+function renderChannels(){document.getElementById('channelGrid').innerHTML=[1,2,3,4,5,6,7,8].map(c=>`<button class="ch-btn${c===channel?' active':''}" onclick="setChannel(${c})" ${gameActive?'disabled':''}>${c}</button>`).join('');}
+
+function renderStats(){
+  const bar=document.getElementById('statsBar');
+  if(mode==='spread'){const inf=devices.filter(d=>d.infected).length;bar.innerHTML=`<div class="stat-item"><div class="stat-val">${devices.length}</div><div class="stat-label">裝置總數</div></div><div class="stat-item"><div class="stat-val" style="color:var(--pink)">${inf}</div><div class="stat-label">已感染</div></div><div class="stat-item"><div class="stat-val" style="color:var(--green)">${devices.length-inf}</div><div class="stat-label">安全</div></div>`;}
+  else if(mode==='buzzer'){bar.innerHTML=`<div class="stat-item"><div class="stat-val">${QUIZ_LIST.length}</div><div class="stat-label">題目總數</div></div><div class="stat-item"><div class="stat-val" style="color:var(--orange)">${(quizIdx%QUIZ_LIST.length)+1}</div><div class="stat-label">目前題號</div></div><div class="stat-item"><div class="stat-val" style="color:var(--green)">${buzzResults.length}</div><div class="stat-label">已搶答</div></div>`;}
+  else if(mode==='vote'){bar.innerHTML=`<div class="stat-item"><div class="stat-val">${devices.length}</div><div class="stat-label">投票人數</div></div><div class="stat-item"><div class="stat-val" style="color:var(--blue)">${devices.filter(d=>d.voted).length}</div><div class="stat-label">已投票</div></div><div class="stat-item"><div class="stat-val" style="color:var(--accent)">${votes.A+votes.B}</div><div class="stat-label">總票數</div></div>`;}
+  else{const done=relayStep>=devices.length-1;bar.innerHTML=`<div class="stat-item"><div class="stat-val">${devices.length}</div><div class="stat-label">接力站數</div></div><div class="stat-item"><div class="stat-val" style="color:var(--accent)">${relayStep}</div><div class="stat-label">傳遞次數</div></div><div class="stat-item"><div class="stat-val" style="color:${done?'var(--green)':'var(--orange)'}">${done?'✓':'...'}</div><div class="stat-label">狀態</div></div>`;}
+}
+
+function renderQuiz(){
+  const p=document.getElementById('quizPanel'),c=document.getElementById('quizContent');
+  if(mode!=='buzzer'){p.style.display='none';return;}
+  p.style.display='block';
+  const q=QUIZ_LIST[quizIdx%QUIZ_LIST.length];
+  c.innerHTML=`<div class="quiz-box"><div class="quiz-q">Q${(quizIdx%QUIZ_LIST.length)+1}: ${esc(q.q)}</div><div class="quiz-opt"><span class="key">A</span>${esc(q.optA)}</div><div class="quiz-opt"><span class="key">B</span>${esc(q.optB)}</div></div>`;
+}
+
+function renderVotes(){
+  const p=document.getElementById('votePanel'),c=document.getElementById('voteContent');
+  if(mode!=='vote'){p.style.display='none';return;}
+  p.style.display='block';
+  const tot=Math.max(votes.A+votes.B,1);
+  c.innerHTML=`<div class="vote-bar-container"><div class="vote-option"><div class="vlabel">👍</div><div class="vote-bar-bg"><div class="vote-bar-fill" style="width:${(votes.A/tot*100).toFixed(0)}%;background:var(--accent);">${votes.A||''}</div></div><div class="vote-count">${votes.A}</div></div><div class="vote-option"><div class="vlabel">👎</div><div class="vote-bar-bg"><div class="vote-bar-fill" style="width:${(votes.B/tot*100).toFixed(0)}%;background:var(--pink);">${votes.B||''}</div></div><div class="vote-count">${votes.B}</div></div></div>`;
+}
+
+function renderConcept(){const c=CONCEPT_MAP[mode];document.getElementById('conceptTitle').textContent=c.title;document.getElementById('conceptBody').textContent=c.body;}
+function renderAll(){renderModeBar();renderChannels();renderDevices();renderStats();renderQuiz();renderVotes();renderConcept();document.getElementById('arenaTitle').textContent=MODES.find(m=>m.id===mode).arenaTitle;}
+
+// ===== CONTROLS =====
+function selectMode(m){if(gameActive)return;mode=m;resetGame();}
+function setChannel(c){if(gameActive)return;channel=c;devices.forEach(d=>d.channel=c);renderChannels();renderDevices();}
+document.getElementById('speedSlider').addEventListener('input',e=>{speed=parseInt(e.target.value);document.getElementById('speedVal').textContent=speed;});
+
+function resetGame(){
+  stopFlag=true;gameGen++;gameActive=false;
+  logs=[];votes={A:0,B:0};buzzResults=[];relayStep=0;
+  document.getElementById('startBtn').disabled=false;
+  document.getElementById('startBtn').textContent='▶ 開始遊戲';
+  initDevices();
+  // Start with empty LEDs, then animate boot sequence
+  const rm=READY_MAP[mode];
+  for(const d of devices){d.led=cp(LED.empty);d.ledColor='';}
+  renderAll();
+  addLog(`↺ 遊戲已重置  ${rm.label}  請按「開始遊戲」`,'system');
+  // Staggered boot: each device lights up its ready icon one by one
+  const g=gameGen;
+  devices.forEach((d,i)=>{
+    setTimeout(()=>{
+      if(gameGen!==g) return; // cancelled
+      d.led=cp(LED[rm.icon]);
+      d.ledColor=rm.color;
+      updDev(d.id);
+    }, 120*(i+1));
+  });
+}
+
+function endGame(txt){
+  gameActive=false;
+  document.querySelectorAll('.dev-hw-btn').forEach(b=>b.classList.add('disabled'));
+  document.getElementById('startBtn').disabled=false;
+  document.getElementById('startBtn').textContent=txt;
+  renderModeBar();renderChannels();
+}
+
+// ===== BUTTON PRESS =====
+function pressBtn(id,btn){
+  if(!gameActive)return;
+  const d=devices[id];if(!d)return;
+
+  if(mode==='vote'&&!d.voted){
+    d.voted=true;
+    const choice=btn==='A'?'A':'B';
+    votes[choice]++;
+    d.led=cp(btn==='A'?LED.thumbUp:LED.thumbDn);
+    d.ledColor=btn==='A'?'green':'pink';
+    updDev(id);
+    addLog(`🗳️ ${d.name} 投了 ${btn==='A'?'👍 贊成':'👎 反對'}`,'vote');
+    animSigCenter(id,btn==='A'?'var(--green)':'var(--pink)');
+    renderStats();renderVotes();
+    if(devices.every(d=>d.voted)){
+      setTimeout(()=>{
+        addLog(`📊 投票結束！👍 ${votes.A} 票 vs 👎 ${votes.B} 票`,'system');
+        const r=votes.A>votes.B?'👍 贊成獲勝！':votes.B>votes.A?'👎 反對獲勝！':'⚖️ 平手！';
+        addLog('🏆 結果：'+r,'system');showToast(r);
+      },600);
+    }
+  }
+
+  if(mode==='buzzer'&&id!==0&&!d.answered){
+    d.answered=true;
+    const q=QUIZ_LIST[quizIdx%QUIZ_LIST.length];
+    const ok=btn===q.ans;
+    d.led=cp(btn==='A'?LED.A:LED.B);
+    d.ledColor=ok?'green':'orange';
+    updDev(id);
+    buzzResults.push({name:d.name,btn:btn,correct:ok});
+    animSig(id,0,ok?'var(--green)':'var(--orange)');
+    addLog(`📢 ${d.name} 選擇 ${btn}${ok?' ✅正確':''}`,'answer');
+    if(buzzResults.length===1){
+      addLog(`🥇 ${d.name} 是最快搶答的！`,'system');
+      setTimeout(()=>{if(devices[0]){devices[0].led=cp(ok?LED.check:LED.cross);devices[0].ledColor=ok?'green':'pink';updDev(0);}},300);
+    }
+    renderStats();
+  }
+}
+
+// ===== GAME LOGIC =====
+async function startGame(){
+  stopFlag=false;gameActive=true;gameGen++;
+  const g=gameGen;
+  document.getElementById('startBtn').disabled=true;
+  renderModeBar();renderChannels();
+  // Re-render devices to remove ready badges and ready class
+  renderDevices();
+
+  // === Countdown Animation: 3 → 2 → 1 → GO! ===
+  addLog('⏳ 倒數計時...','system');
+  const countdownIcons = [LED.d3, LED.d2, LED.d1];
+  const countdownColors = ['orange','orange','pink'];
+  const countdownLabels = ['  3️⃣','  2️⃣','  1️⃣'];
+  for(let ci=0; ci<countdownIcons.length; ci++){
+    if(stale(g)||stopFlag) return;
+    for(const d of devices){
+      d.led = cp(countdownIcons[ci]);
+      d.ledColor = countdownColors[ci];
+      updDev(d.id);
+    }
+    addLog(countdownLabels[ci],'system');
+    await sleep(650);
+    if(stale(g)||stopFlag) return;
+    // Brief blank between digits
+    for(const d of devices){d.led=cp(LED.empty);updDev(d.id);}
+    await sleep(100);
+    if(stale(g)||stopFlag) return;
+  }
+  // GO! — flash with mode ready icon as confirmation
+  const rm=READY_MAP[mode];
+  for(const d of devices){
+    d.led=cp(LED.go);
+    d.ledColor='green';
+    updDev(d.id);
+  }
+  addLog('  🚀 GO!','system');
+  showToast(`${rm.label}`);
+  await sleep(500);
+  if(stale(g)||stopFlag) return;
+  // Flash: GO → mode icon → empty
+  for(const d of devices){
+    d.led=cp(LED[rm.icon]);
+    d.ledColor=rm.color;
+    updDev(d.id);
+  }
+  await sleep(300);
+  if(stale(g)||stopFlag) return;
+  for(const d of devices){
+    d.led=cp(LED.empty);
+    d.ledColor='';
+    updDev(d.id);
+  }
+  await sleep(150);
+  if(stale(g)||stopFlag) return;
+
+  // Enable device buttons
+  document.querySelectorAll('.dev-hw-btn').forEach(b=>b.classList.remove('disabled'));
+  if(mode==='buzzer'){const td=document.getElementById('dev-0');if(td)td.querySelectorAll('.dev-hw-btn').forEach(b=>b.classList.add('disabled'));}
+
+  if(mode==='spread')await gameSpread(g);
+  else if(mode==='buzzer')await gameBuzzer(g);
+  else if(mode==='vote')await gameVote(g);
+  else if(mode==='relay')await gameRelay(g);
+}
+
+async function gameSpread(g){
+  addLog('🦠 病毒傳播遊戲開始！','system');
+  addLog(`📻 所有裝置在頻道 ${channel}`,'signal');
+  const p0=Math.floor(Math.random()*devices.length);
+  devices[p0].infected=true;devices[p0].led=cp(LED.skull);devices[p0].ledColor='pink';updDev(p0);
+  addLog(`🦠 ${devices[p0].name} 成為零號感染者！`,'infect');
+  await sleep(800);if(stale(g))return;
+
+  let round=0;
+  while(!stopFlag&&!stale(g)&&devices.some(d=>!d.infected)){
+    round++;addLog(`📡 第 ${round} 輪傳播...`,'signal');
+    const infected=devices.filter(d=>d.infected);
+    const spread=[];
+    for(const src of infected){
+      if(stopFlag||stale(g))break;
+      const cands=devices.filter(d=>!d.infected&&!spread.includes(d));
+      if(!cands.length)break;
+      const tgt=cands[Math.floor(Math.random()*cands.length)];
+      spread.push(tgt);
+      animSig(src.id,tgt.id,'var(--pink)');
+      addLog(`  📨 ${src.name} → ${tgt.name}`,'infect');
+      await sleep(500);if(stale(g))return;
+      tgt.infected=true;tgt.led=cp(LED.skull);tgt.ledColor='pink';updDev(tgt.id);
+      renderStats();await sleep(300);if(stale(g))return;
+    }
+    await sleep(400);if(stale(g))return;
+  }
+  if(!stale(g)&&!stopFlag){
+    addLog(`💀 全部感染！共 ${round} 輪`,'infect');showToast(`💀 全滅！共 ${round} 輪`);
+    for(let f=0;f<3&&!stale(g);f++){
+      for(const d of devices){d.led=cp(LED.skull);d.ledColor='pink';updDev(d.id);}await sleep(250);
+      for(const d of devices){d.led=cp(LED.empty);updDev(d.id);}await sleep(200);
+    }
+    if(!stale(g))for(const d of devices){d.led=cp(LED.skull);d.ledColor='pink';updDev(d.id);}
+  }
+  if(!stale(g))endGame('▶ 再玩一次');
+}
+
+async function gameBuzzer(g){
+  addLog('📢 無線搶答遊戲開始！','system');
+  const q=QUIZ_LIST[quizIdx%QUIZ_LIST.length];
+  devices[0].led=cp(LED.wave);devices[0].ledColor='orange';updDev(0);
+  addLog(`👨‍🏫 老師發送題目：${q.q}`,'system');
+  for(let i=1;i<devices.length&&!stale(g);i++){animSig(0,i,'var(--orange)');await sleep(150);}
+  await sleep(300);if(stale(g))return;
+  for(let i=1;i<devices.length;i++){devices[i].led=cp(LED.mail);devices[i].ledColor='blue';devices[i].answered=false;updDev(i);}
+  buzzResults=[];renderStats();renderQuiz();
+  addLog('⏳ 等待學生按 A 或 B 搶答...','system');
+  let w=0;while(!stopFlag&&!stale(g)&&w<20000){await sleep(200);w+=200;if(buzzResults.length>=devices.length-1)break;}
+  if(!stale(g)&&!stopFlag){
+    addLog(`📊 搶答結束！${buzzResults.length} 人作答`,'system');
+    if(buzzResults.length>0){const f=buzzResults[0];addLog(`🥇 最快：${f.name}（${f.correct?'✅正確':'❌錯誤'}）`,'answer');addLog(`📈 正確率：${buzzResults.filter(r=>r.correct).length}/${buzzResults.length}`,'system');}
+    quizIdx++;
+    endGame(quizIdx<QUIZ_LIST.length?'▶ 下一題':'▶ 重新開始');
+    if(quizIdx>=QUIZ_LIST.length)quizIdx=0;
+  }
+}
+
+async function gameVote(g){
+  addLog('🗳️ 即時投票開始！','system');
+  addLog('💡 點擊各裝置的 A（👍贊成）或 B（👎反對）','system');
+  votes={A:0,B:0};
+  for(const d of devices){d.voted=false;d.led=cp(LED.wave);d.ledColor='blue';updDev(d.id);}
+  renderStats();renderVotes();
+  let w=0;while(!stopFlag&&!stale(g)&&w<60000){await sleep(200);w+=200;if(devices.every(d=>d.voted))break;}
+  if(!stale(g))endGame('▶ 重新投票');
+}
+
+async function gameRelay(g){
+  addLog('✉️ 訊息接力開始！','system');
+  addLog(`📻 頻道 ${channel}：訊息將依序傳遞`,'signal');
+  relayStep=0;renderStats();
+  const msg=LED.heart;
+  devices[0].led=cp(msg);devices[0].ledColor='on';devices[0].received=true;updDev(0);
+  addLog(`📩 ${devices[0].name} 持有初始訊息：❤️ 愛心`,'signal');
+  await sleep(800);if(stale(g))return;
+  for(let i=0;i<devices.length-1&&!stopFlag&&!stale(g);i++){
+    const src=devices[i],dst=devices[i+1];
+    addLog(`📡 ${src.name} → ${dst.name} 傳送中...`,'signal');
+    animSig(src.id,dst.id,'var(--accent)');await sleep(500);if(stale(g))return;
+    src.led=cp(LED.wave);src.ledColor='green';updDev(src.id);
+    await sleep(400);if(stale(g))return;
+    dst.led=cp(msg);dst.ledColor='on';dst.received=true;updDev(dst.id);
+    addLog(`  ✅ ${dst.name} 收到訊息！`,'answer');
+    src.led=cp(LED.check);src.ledColor='green';updDev(src.id);
+    relayStep++;renderStats();await sleep(500);if(stale(g))return;
+  }
+  if(!stale(g)&&!stopFlag){
+    addLog(`🎉 訊息成功傳到 ${devices[devices.length-1].name}！`,'system');
+    addLog(`📊 共經過 ${relayStep} 次傳遞`,'system');showToast('🎉 傳遞成功！');
+    await sleep(400);
+    for(let f=0;f<3&&!stale(g);f++){
+      for(const d of devices){d.led=cp(LED.star);d.ledColor='green';updDev(d.id);}await sleep(250);
+      for(const d of devices){d.led=cp(msg);d.ledColor='on';updDev(d.id);}await sleep(250);
+    }
+  }
+  if(!stale(g))endGame('▶ 再玩一次');
+}
+
+// ===== BOOT =====
+requestAnimationFrame(()=>{resetGame();});
+</script>
+</body>
+</html>
